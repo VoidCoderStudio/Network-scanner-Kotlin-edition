@@ -12,7 +12,6 @@ import com.networkscanner.app.data.ScanPhase
 import com.networkscanner.app.data.ScanProgress
 import com.networkscanner.app.data.ScanResult
 import com.networkscanner.app.data.ScanStatus
-import com.networkscanner.app.data.repository.DeviceCustomizationRepository
 import com.networkscanner.app.util.NetworkInterfaceOption
 import com.networkscanner.app.util.NetworkUtils
 import java.net.InetAddress
@@ -28,9 +27,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * ViewModel for the main device list screen.
- */
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val scanner = (application as NetworkScannerApp).scanner
@@ -64,6 +60,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val errorMessage = _errorMessage.receiveAsFlow()
 
     private val manualWebTargets = mutableListOf<Device>()
+    private val deletedIps = mutableSetOf<String>()
 
     init {
         viewModelScope.launch {
@@ -78,7 +75,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // React to customization changes — refresh list display names
         viewModelScope.launch {
             customizationRepository.customizations.collectLatest {
                 val current = _devices.value
@@ -89,9 +85,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshInterfaces()
     }
 
-    /**
-     * Resolve a website domain/URL and add it to the scanned devices list.
-     */
     fun scanWebsite(rawInput: String) {
         viewModelScope.launch {
             val host = extractHost(rawInput)
@@ -104,6 +97,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val resolvedIp = withContext(Dispatchers.IO) {
                     InetAddress.getByName(host).hostAddress
                 } ?: throw IllegalStateException("Could not resolve IP address")
+
+                deletedIps.remove(resolvedIp)
 
                 val webDevice = Device(
                     ipAddress = resolvedIp,
@@ -127,6 +122,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun deleteDevice(ipAddress: String) {
+        manualWebTargets.removeAll { it.ipAddress == ipAddress }
+        deletedIps.add(ipAddress)
+        val remaining = _devices.value.filterNot { it.ipAddress == ipAddress }
+        updateDeviceLists(remaining)
+    }
+
     private fun extractHost(input: String): String {
         val trimmed = input.trim()
         val withScheme = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
@@ -145,21 +147,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Get custom name for a device, or null if none set.
-     */
     fun getCustomName(deviceId: String): String? =
         customizationRepository.getCustomization(deviceId)?.customName
 
-    /**
-     * Get custom icon for a device, or null if none set.
-     */
     fun getCustomIcon(deviceId: String): String? =
         customizationRepository.getCustomization(deviceId)?.customIcon
 
-    /**
-     * Refresh active network interfaces and keep selection valid.
-     */
     fun refreshInterfaces() {
         val interfaces = NetworkUtils.getAvailableInterfaces()
         _availableInterfaces.value = interfaces
@@ -180,9 +173,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _networkInfo.value = NetworkUtils.getNetworkInfo(getApplication(), interfaceName)
     }
 
-    /**
-     * Start network scan.
-     */
     fun startScan() {
         if (_uiState.value is UiState.Scanning) return
 
@@ -194,6 +184,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
+            deletedIps.clear()
             _uiState.value = UiState.Scanning
 
             try {
@@ -227,31 +218,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Cancel ongoing scan.
-     */
     fun cancelScan() {
         scanner.cancel()
         _uiState.value = UiState.Idle
     }
 
-    /**
-     * Get device by IP address, the per-scan unique identifier of a list entry.
-     */
     fun getDeviceByIp(ip: String): Device? {
         return _devices.value.find { it.ipAddress == ip }
     }
 
     private fun updateDeviceLists(deviceList: List<Device>) {
         val mergedMap = LinkedHashMap<String, Device>()
-        deviceList.forEach { mergedMap[it.ipAddress] = it }
-        manualWebTargets.forEach { target ->
-            if (!mergedMap.containsKey(target.ipAddress)) {
-                mergedMap[target.ipAddress] = target
-            }
-        }
+        deviceList
+            .filterNot { deletedIps.contains(it.ipAddress) }
+            .forEach { mergedMap[it.ipAddress] = it }
 
-        // Apply custom names from repository
+        manualWebTargets
+            .filterNot { deletedIps.contains(it.ipAddress) }
+            .forEach { target ->
+                if (!mergedMap.containsKey(target.ipAddress)) {
+                    mergedMap[target.ipAddress] = target
+                }
+            }
+
         val customized = mergedMap.values.map { device ->
             val custom = customizationRepository.getCustomization(device.identityKey)
             if (custom != null) device.copy(customName = custom.customName) else device
@@ -283,9 +272,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         scanner.cancel()
     }
 
-    /**
-     * UI state sealed class.
-     */
     sealed class UiState {
         data object Idle : UiState()
         data object Scanning : UiState()
