@@ -2,5 +2,5 @@
 <resources>
     <!-- Overrides the launcher label for debug builds only, so the debug and
          release installs are tellable apart on the home screen. -->
-    <string name="app_name" translatable="false">Network Scanner</string>
+    <string name="app_name" translatable="false">Network Scanner (Fenster Edition)</string>
 </resources>
