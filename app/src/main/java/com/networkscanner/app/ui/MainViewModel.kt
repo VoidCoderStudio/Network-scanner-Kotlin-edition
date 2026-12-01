@@ -5,6 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.networkscanner.app.NetworkScannerApp
 import com.networkscanner.app.data.Device
+import com.networkscanner.app.data.DeviceType
+import com.networkscanner.app.data.DiscoveryMethod
 import com.networkscanner.app.data.NetworkInfo
 import com.networkscanner.app.data.ScanPhase
 import com.networkscanner.app.data.ScanProgress
@@ -13,7 +15,10 @@ import com.networkscanner.app.data.ScanStatus
 import com.networkscanner.app.data.repository.DeviceCustomizationRepository
 import com.networkscanner.app.util.NetworkInterfaceOption
 import com.networkscanner.app.util.NetworkUtils
+import java.net.InetAddress
+import java.net.URI
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * ViewModel for the main device list screen.
@@ -57,6 +63,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _errorMessage = Channel<String>(Channel.BUFFERED)
     val errorMessage = _errorMessage.receiveAsFlow()
 
+    private val manualWebTargets = mutableListOf<Device>()
+
     init {
         viewModelScope.launch {
             scanner.devices.collectLatest { deviceList ->
@@ -79,6 +87,62 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         refreshInterfaces()
+    }
+
+    /**
+     * Resolve a website domain/URL and add it to the scanned devices list.
+     */
+    fun scanWebsite(rawInput: String) {
+        viewModelScope.launch {
+            val host = extractHost(rawInput)
+            if (host.isBlank()) {
+                _errorMessage.trySend("Invalid website URL or domain")
+                return@launch
+            }
+
+            try {
+                val resolvedIp = withContext(Dispatchers.IO) {
+                    InetAddress.getByName(host).hostAddress
+                } ?: throw IllegalStateException("Could not resolve IP address")
+
+                val webDevice = Device(
+                    ipAddress = resolvedIp,
+                    hostname = host,
+                    deviceType = DeviceType.SERVER,
+                    vendor = "Web Target",
+                    discoveredVia = DiscoveryMethod.MANUAL,
+                    isOnline = true
+                )
+
+                manualWebTargets.removeAll { it.ipAddress == resolvedIp || it.hostname == host }
+                manualWebTargets.add(webDevice)
+
+                updateDeviceLists(_devices.value)
+                if (_uiState.value is UiState.Idle || _uiState.value is UiState.Empty || _uiState.value is UiState.NoWifi) {
+                    _uiState.value = UiState.Idle
+                }
+            } catch (e: Exception) {
+                _errorMessage.trySend("Failed to resolve $host: ${e.message ?: "Unknown host"}")
+            }
+        }
+    }
+
+    private fun extractHost(input: String): String {
+        val trimmed = input.trim()
+        val withScheme = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            trimmed
+        } else {
+            "https://$trimmed"
+        }
+        return try {
+            URI(withScheme).host ?: trimmed.substringBefore('/').substringBefore(':')
+        } catch (_: Exception) {
+            trimmed
+                .removePrefix("https://")
+                .removePrefix("http://")
+                .substringBefore('/')
+                .substringBefore(':')
+        }
     }
 
     /**
@@ -140,7 +204,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                 when (result.scanStatus) {
                     ScanStatus.COMPLETED -> {
-                        if (result.devices.isEmpty()) {
+                        if (result.devices.isEmpty() && manualWebTargets.isEmpty()) {
                             _uiState.value = UiState.Empty
                         } else {
                             _uiState.value = UiState.Success(result)
@@ -155,9 +219,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             } catch (e: CancellationException) {
-                // Cancelled by the user via cancelScan(), which already reset the
-                // UI to Idle. Don't surface it as an error; rethrow to honor
-                // structured concurrency.
                 throw e
             } catch (e: Exception) {
                 _uiState.value = UiState.Error(e.message ?: "Scan failed")
@@ -182,8 +243,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun updateDeviceLists(deviceList: List<Device>) {
+        val mergedMap = LinkedHashMap<String, Device>()
+        deviceList.forEach { mergedMap[it.ipAddress] = it }
+        manualWebTargets.forEach { target ->
+            if (!mergedMap.containsKey(target.ipAddress)) {
+                mergedMap[target.ipAddress] = target
+            }
+        }
+
         // Apply custom names from repository
-        val customized = deviceList.map { device ->
+        val customized = mergedMap.values.map { device ->
             val custom = customizationRepository.getCustomization(device.identityKey)
             if (custom != null) device.copy(customName = custom.customName) else device
         }
