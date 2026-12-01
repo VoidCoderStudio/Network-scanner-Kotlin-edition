@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/fenster_logo.png" width="160" height="160" alt="Network Scanner icon">
+<img src="assets/fenster-logo.png" width="160" height="160" alt="Network Scanner icon">
 
 # Network Scanner
 
