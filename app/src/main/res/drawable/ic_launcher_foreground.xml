@@ -4,11 +4,13 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- Original Network Radar Logo (shifted slightly up to make room for the tag) -->
     <group
-        android:scaleX="0.3"
-        android:scaleY="0.3"
-        android:translateX="24"
-        android:translateY="24">
+        android:scaleX="0.27"
+        android:scaleY="0.27"
+        android:translateX="27"
+        android:translateY="20">
         <!-- Background circles -->
         <path
             android:fillColor="#97F0FF"
@@ -46,4 +48,50 @@
             android:strokeLineCap="round"
             android:pathData="M100,20 L100,44 M100,156 L100,180 M20,100 L44,100 M156,100 L180,100" />
     </group>
+
+    <!-- Yellow Tag Shadow -->
+    <path
+        android:fillColor="#000000"
+        android:fillAlpha="0.35"
+        android:pathData="M31,66 L77,66 A4,4 0 0,1 81,70 L81,81 A4,4 0 0,1 77,85 L31,85 A4,4 0 0,1 27,81 L27,70 A4,4 0 0,1 31,66 Z" />
+
+    <!-- Bright Yellow Tag Pill -->
+    <path
+        android:fillColor="#FFD600"
+        android:strokeColor="#FFF59D"
+        android:strokeWidth="0.8"
+        android:pathData="M31,65 L77,65 A4,4 0 0,1 81,69 L81,80 A4,4 0 0,1 77,84 L31,84 A4,4 0 0,1 27,80 L27,69 A4,4 0 0,1 31,65 Z" />
+
+    <!-- Bold Dark Text: "FENSTER" (y: 68.5 to 73.5) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#111318"
+        android:strokeWidth="1.25"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="
+            M34,73.5 L34,68.5 L37.2,68.5 M34,71 L36.6,71
+            M42.8,68.5 L39.6,68.5 L39.6,73.5 L42.8,73.5 M39.6,71 L42.2,71
+            M45.2,73.5 L45.2,68.5 L48.6,73.5 L48.6,68.5
+            M54.2,69.1 C53.7,68.6 52.2,68.4 51.4,69.0 C50.7,69.6 51.1,70.6 52.6,70.9 C54.1,71.2 54.6,72.2 53.9,72.9 C53.1,73.6 51.6,73.5 51.0,72.9
+            M56.5,68.5 L60.3,68.5 M58.4,68.5 L58.4,73.5
+            M65.6,68.5 L62.4,68.5 L62.4,73.5 L65.6,73.5 M62.4,71 L65.0,71
+            M68.0,73.5 L68.0,68.5 L70.2,68.5 C71.2,68.5 71.7,69.1 71.7,69.8 C71.7,70.5 71.2,71.0 70.2,71.0 L68.0,71.0 M70.0,71.0 L71.8,73.5" />
+
+    <!-- Bold Dark Text: "EDITION" (y: 76.2 to 80.5) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#111318"
+        android:strokeWidth="1.15"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="
+            M37.5,76.2 L34.8,76.2 L34.8,80.5 L37.5,80.5 M34.8,78.35 L37.0,78.35
+            M39.8,76.2 L39.8,80.5 L41.5,80.5 C42.8,80.5 43.5,79.6 43.5,78.35 C43.5,77.1 42.8,76.2 41.5,76.2 Z
+            M45.8,76.2 L45.8,80.5
+            M48.0,76.2 L51.4,76.2 M49.7,76.2 L49.7,80.5
+            M53.6,76.2 L53.6,80.5
+            M57.7,76.2 C56.4,76.2 55.7,77.1 55.7,78.35 C55.7,79.6 56.4,80.5 57.7,80.5 C59.0,80.5 59.7,79.6 59.7,78.35 C59.7,77.1 59.0,76.2 57.7,76.2 Z
+            M62.0,80.5 L62.0,76.2 L65.0,80.5 L65.0,76.2" />
+
 </vector>
