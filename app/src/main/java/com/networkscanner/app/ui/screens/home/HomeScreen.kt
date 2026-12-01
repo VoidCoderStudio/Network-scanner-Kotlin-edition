@@ -15,26 +15,32 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -70,6 +76,9 @@ fun HomeScreen(
     val availableInterfaces by viewModel.availableInterfaces.collectAsState()
     val selectedInterfaceName by viewModel.selectedInterfaceName.collectAsState()
 
+    var showAddWebDialog by remember { mutableStateOf(false) }
+    var webUrlInput by remember { mutableStateOf("") }
+
     val snackbarHostState = remember { SnackbarHostState() }
     val scrollBehavior = rememberExpressiveScrollBehavior()
     val haptics = LocalHapticFeedback.current
@@ -85,15 +94,11 @@ fun HomeScreen(
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { _ ->
-        // The optional permissions are asked for at most once, whatever the answer.
         ScanPermissions.markOptionalRequested(context)
 
         if (ScanPermissions.isLocalNetworkGranted(context)) {
             viewModel.startScan()
         } else {
-            // Once the permission is permanently denied the system stops showing the
-            // dialog, so point the user at app settings instead of silently scanning
-            // into a wall of EPERM failures.
             scope.launch {
                 val result = snackbarHostState.showSnackbar(
                     message = permissionDeniedMessage,
@@ -106,9 +111,6 @@ fun HomeScreen(
         }
     }
 
-    // Android 16+ gates local network access, so re-check the grant on every scan
-    // rather than assuming an earlier request succeeded. Below 16 nothing is gated and
-    // pendingForScan only asks for the optional permissions, once.
     val startScan: () -> Unit = {
         val pending = ScanPermissions.pendingForScan(context)
         if (pending.isEmpty()) {
@@ -132,7 +134,6 @@ fun HomeScreen(
         }
     }
 
-    // Refresh network info when app comes to foreground (e.g., returning from Wi-Fi settings)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -149,6 +150,49 @@ fun HomeScreen(
     val hasDevices = onlineDevices.isNotEmpty() || offlineDevices.isNotEmpty()
     val showFab = !isScanning
 
+    if (showAddWebDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showAddWebDialog = false
+                webUrlInput = ""
+            },
+            title = { Text("Scan Website") },
+            text = {
+                OutlinedTextField(
+                    value = webUrlInput,
+                    onValueChange = { webUrlInput = it },
+                    label = { Text("Website URL or Domain") },
+                    placeholder = { Text("example.com") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (webUrlInput.isNotBlank()) {
+                            viewModel.scanWebsite(webUrlInput.trim())
+                            showAddWebDialog = false
+                            webUrlInput = ""
+                        }
+                    }
+                ) {
+                    Text("Scan")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showAddWebDialog = false
+                        webUrlInput = ""
+                    }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -157,6 +201,12 @@ fun HomeScreen(
                 title = stringResource(R.string.app_name),
                 scrollBehavior = scrollBehavior,
                 actions = {
+                    IconButton(onClick = { showAddWebDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Add Website"
+                        )
+                    }
                     IconButton(onClick = onSettingsClick) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
@@ -230,7 +280,6 @@ fun HomeScreen(
                 }
             }
 
-            // Floating scan progress bar at the bottom
             AnimatedVisibility(
                 visible = isScanning,
                 enter = slideInVertically(motionScheme.defaultSpatialSpec()) { it } +
