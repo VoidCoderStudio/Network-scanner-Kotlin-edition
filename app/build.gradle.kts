@@ -57,7 +57,6 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
-            resValue("string", "app_name", "Network Scanner")
         }
 
         release {
