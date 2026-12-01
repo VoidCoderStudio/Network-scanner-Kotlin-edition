@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -39,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -76,6 +79,7 @@ fun DeviceDetailScreen(
     var showEditNameDialog by remember { mutableStateOf(false) }
     var showEditIconDialog by remember { mutableStateOf(false) }
     var showFullScanConfirmation by remember { mutableStateOf(false) }
+    var showDeleteConfirmation by remember { mutableStateOf(false) }
 
     LaunchedEffect(deviceIp, devices) {
         if (devices.isNotEmpty()) {
@@ -97,12 +101,19 @@ fun DeviceDetailScreen(
                 scrollBehavior = scrollBehavior,
                 onNavigateBack = onNavigateBack,
                 navigateBackDescription = stringResource(R.string.cd_navigate_back),
-                // The title is a device name, not a literal: a long hostname would otherwise
-                // wrap and make the bar change height between devices.
-                titleMaxLines = 1
+                titleMaxLines = 1,
+                actions = {
+                    IconButton(onClick = { showDeleteConfirmation = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Delete,
+                            contentDescription = "Delete Device",
+                            tint = Color(0xFFE53935)
+                        )
+                    }
+                }
             )
         },
-                floatingActionButton = {
+        floatingActionButton = {
             if (!isScanning && isOnline) {
                 ExtendedFloatingActionButton(
                     onClick = {
@@ -144,131 +155,147 @@ fun DeviceDetailScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-                // Device header
-                item {
-                    DeviceHeaderCard(
-                        device = dev,
-                        customName = customName,
-                        customIconKey = customIconKey,
-                        onEditName = { showEditNameDialog = true },
-                        onEditIcon = { showEditIconDialog = true }
+            item {
+                DeviceHeaderCard(
+                    device = dev,
+                    customName = customName,
+                    customIconKey = customIconKey,
+                    onEditName = { showEditNameDialog = true },
+                    onEditIcon = { showEditIconDialog = true }
+                )
+            }
+
+            item(key = "identity") {
+                val context = LocalContext.current
+                val ssdp = dev.ssdpInfo
+                val vendor = ssdp?.manufacturer?.takeIf { it.isNotBlank() } ?: dev.vendor
+                val model = listOfNotNull(ssdp?.modelName, ssdp?.modelNumber)
+                    .joinToString(" ")
+                    .takeIf { it.isNotBlank() }
+
+                DetailSection(title = stringResource(R.string.section_identity)) {
+                    custom {
+                        ClickableInfoRow(
+                            label = stringResource(R.string.label_ip_address),
+                            value = dev.ipAddress,
+                            onClick = { openUrl(context, "http://${dev.ipAddress}") }
+                        )
+                    }
+                    dev.macAddress?.let { mac ->
+                        val label = if (NetworkUtils.isLocallyAdministeredMac(mac)) {
+                            stringResource(R.string.label_mac_address_randomized)
+                        } else {
+                            stringResource(R.string.label_mac_address)
+                        }
+                        row(label, mac.uppercase())
+                    }
+                    rowIfPresent(stringResource(R.string.label_hostname), dev.hostname)
+                    rowIfPresent(
+                        stringResource(R.string.label_friendly_name),
+                        ssdp?.friendlyName?.takeIf {
+                            it != dev.hostname && it != dev.displayName
+                        }
                     )
-                }
-
-                // Identity - who this device is
-                item(key = "identity") {
-                    val context = LocalContext.current
-                    val ssdp = dev.ssdpInfo
-                    // SSDP usually carries the fuller manufacturer string ("NETGEAR, Inc." vs
-                    // "Netgear"), so prefer it and render a single vendor row either way.
-                    val vendor = ssdp?.manufacturer?.takeIf { it.isNotBlank() } ?: dev.vendor
-                    val model = listOfNotNull(ssdp?.modelName, ssdp?.modelNumber)
-                        .joinToString(" ")
-                        .takeIf { it.isNotBlank() }
-
-                    DetailSection(title = stringResource(R.string.section_identity)) {
-                        // IP leads: it is the only always-present field, so the first row
-                        // never shifts, and it is the one users act on. The device's name is
-                        // already the screen header.
-                        custom {
-                            ClickableInfoRow(
-                                label = stringResource(R.string.label_ip_address),
-                                value = dev.ipAddress,
-                                onClick = { openUrl(context, "http://${dev.ipAddress}") }
-                            )
-                        }
-                        // Omitted entirely when unknown, like every other optional field.
-                        // Android restricts ARP access, so this is null for most devices.
-                        dev.macAddress?.let { mac ->
-                            val label = if (NetworkUtils.isLocallyAdministeredMac(mac)) {
-                                stringResource(R.string.label_mac_address_randomized)
-                            } else {
-                                stringResource(R.string.label_mac_address)
-                            }
-                            row(label, mac.uppercase())
-                        }
-                        rowIfPresent(stringResource(R.string.label_hostname), dev.hostname)
-                        rowIfPresent(
-                            stringResource(R.string.label_friendly_name),
-                            ssdp?.friendlyName?.takeIf {
-                                it != dev.hostname && it != dev.displayName
-                            }
-                        )
-                        rowIfPresent(
-                            stringResource(R.string.label_netbios_name),
-                            dev.netBiosInfo?.hostname?.takeIf { it != dev.hostname }
-                        )
-                        rowIfPresent(stringResource(R.string.label_vendor), vendor)
-                        rowIfPresent(stringResource(R.string.label_model), model)
-                        rowIfPresent(
-                            stringResource(R.string.label_serial_number),
-                            ssdp?.serialNumber
-                        )
-                    }
-                }
-
-                // Network - reachability, how we found it, and what it advertises.
-                // Online/offline is already the header badge, so it isn't repeated here.
-                item(key = "network") {
-                    val context = LocalContext.current
-                    val ssdp = dev.ssdpInfo
-                    DetailSection(title = stringResource(R.string.section_network)) {
-                        if (dev.latencyMs != null && dev.isOnline) {
-                            row(
-                                stringResource(R.string.label_latency),
-                                stringResource(R.string.latency_ms, dev.latencyMs)
-                            )
-                        }
-                        // A cheap guess from any ping. The deep scan's "Detected OS" is the
-                        // authoritative answer once a scan has been run.
-                        dev.ttl?.let { ttl ->
-                            row(stringResource(R.string.label_os_hint), ttlHint(ttl))
-                        }
-                        row(
-                            stringResource(R.string.label_discovered_via),
-                            dev.discoveredVia.name.replace("_", " ")
-                                .lowercase()
-                                .replaceFirstChar { it.uppercase() }
-                        )
-                        rowIfPresent(
-                            stringResource(R.string.label_upnp_type),
-                            ssdp?.deviceType?.let { shortUpnpType(it) }
-                        )
-                        rowIfPresent(
-                            stringResource(R.string.label_workgroup),
-                            dev.netBiosInfo?.workgroup
-                        )
-                        ssdp?.locationUrl?.takeIf { it.isNotBlank() }?.let { url ->
-                            custom {
-                                ClickableInfoRow(
-                                    label = stringResource(R.string.label_web_interface),
-                                    value = url,
-                                    onClick = { openUrl(context, url) }
-                                )
-                            }
-                        }
-                        // Services last - the only variable-length row in this section.
-                        if (dev.mdnsServices.isNotEmpty()) {
-                            custom { ServicesRow(services = dev.mdnsServices) }
-                        }
-                    }
-                }
-
-                // Deep scan section
-                item {
-                    DeepScanSection(
-                        state = deepScanState,
-                        progress = deepScanProgress,
-                        result = deepScanResult,
-                        isDeviceOnline = dev.isOnline,
-                        onCancelScan = { viewModel.cancelDeepScan() },
-                        onFullScan = { showFullScanConfirmation = true }
+                    rowIfPresent(
+                        stringResource(R.string.label_netbios_name),
+                        dev.netBiosInfo?.hostname?.takeIf { it != dev.hostname }
+                    )
+                    rowIfPresent(stringResource(R.string.label_vendor), vendor)
+                    rowIfPresent(stringResource(R.string.label_model), model)
+                    rowIfPresent(
+                        stringResource(R.string.label_serial_number),
+                        ssdp?.serialNumber
                     )
                 }
             }
+
+            item(key = "network") {
+                val context = LocalContext.current
+                val ssdp = dev.ssdpInfo
+                DetailSection(title = stringResource(R.string.section_network)) {
+                    if (dev.latencyMs != null && dev.isOnline) {
+                        row(
+                            stringResource(R.string.label_latency),
+                            stringResource(R.string.latency_ms, dev.latencyMs)
+                        )
+                    }
+                    dev.ttl?.let { ttl ->
+                        row(stringResource(R.string.label_os_hint), ttlHint(ttl))
+                    }
+                    row(
+                        stringResource(R.string.label_discovered_via),
+                        dev.discoveredVia.name.replace("_", " ")
+                            .lowercase()
+                            .replaceFirstChar { it.uppercase() }
+                    )
+                    rowIfPresent(
+                        stringResource(R.string.label_upnp_type),
+                        ssdp?.deviceType?.let { shortUpnpType(it) }
+                    )
+                    rowIfPresent(
+                        stringResource(R.string.label_workgroup),
+                        dev.netBiosInfo?.workgroup
+                    )
+                    ssdp?.locationUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                        custom {
+                            ClickableInfoRow(
+                                label = stringResource(R.string.label_web_interface),
+                                value = url,
+                                onClick = { openUrl(context, url) }
+                            )
+                        }
+                    }
+                    if (dev.mdnsServices.isNotEmpty()) {
+                        custom { ServicesRow(services = dev.mdnsServices) }
+                    }
+                }
+            }
+
+            item {
+                DeepScanSection(
+                    state = deepScanState,
+                    progress = deepScanProgress,
+                    result = deepScanResult,
+                    isDeviceOnline = dev.isOnline,
+                    onCancelScan = { viewModel.cancelDeepScan() },
+                    onFullScan = { showFullScanConfirmation = true }
+                )
+            }
+        }
     }
 
-    // Edit name dialog
+    if (showDeleteConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmation = false },
+            title = { Text("Delete Device") },
+            text = { Text("This will delete the device do you wanna continue") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirmation = false
+                        mainViewModel.deleteDevice(deviceIp)
+                        onNavigateBack()
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = Color(0xFFE53935)
+                    )
+                ) {
+                    Text("Continue", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDeleteConfirmation = false },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = Color(0xFF1E88E5)
+                    )
+                ) {
+                    Text("Cancel", fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
     if (showEditNameDialog) {
         EditDeviceNameDialog(
             currentName = customName,
@@ -280,7 +307,6 @@ fun DeviceDetailScreen(
         )
     }
 
-    // Edit icon dialog
     if (showEditIconDialog) {
         EditDeviceIconDialog(
             currentIconKey = customIconKey,
@@ -292,7 +318,6 @@ fun DeviceDetailScreen(
         )
     }
 
-    // Full scan confirmation dialog
     if (showFullScanConfirmation) {
         AlertDialog(
             onDismissRequest = { showFullScanConfirmation = false },
@@ -341,11 +366,10 @@ private fun DeviceHeaderCard(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Clickable device icon with extra padding so the edit pencil isn't clipped
         Box(
             modifier = Modifier
-                .size(80.dp) // Increased from 72dp to 80dp
-                .padding(4.dp), // Added padding so the edit pencil isn't clipped
+                .size(80.dp)
+                .padding(4.dp),
             contentAlignment = Alignment.Center
         ) {
             Box(
@@ -363,7 +387,6 @@ private fun DeviceHeaderCard(
                     modifier = Modifier.size(36.dp)
                 )
             }
-            // Small "edit icon" indicator — no longer clipped
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -381,7 +404,6 @@ private fun DeviceHeaderCard(
             }
         }
 
-        // Name + edit pencil — the pencil doesn't affect text centering
         Box(contentAlignment = Alignment.Center) {
             Text(
                 text = customName ?: device.displayName,
@@ -390,7 +412,7 @@ private fun DeviceHeaderCard(
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(end = 32.dp) // room for the edit pencil
+                modifier = Modifier.padding(end = 32.dp)
             )
             IconButton(
                 onClick = onEditName,
@@ -447,21 +469,13 @@ private fun DeviceHeaderCard(
     }
 }
 
-/**
- * Opens [url] in the user's browser, ignoring the case where no browser is installed.
- */
 internal fun openUrl(context: Context, url: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
     } catch (_: ActivityNotFoundException) {
-        // No browser available - nothing useful to fall back to.
     }
 }
 
-/**
- * Renders a ping TTL as an OS hint. This is a cheap guess available from any ping; the
- * deep scan's "Detected OS" row is the authoritative answer when a scan has been run.
- */
 @Composable
 private fun ttlHint(ttl: Int): String = when (ttl) {
     64 -> stringResource(R.string.ttl_hint_unix, ttl)
@@ -470,10 +484,6 @@ private fun ttlHint(ttl: Int): String = when (ttl) {
     else -> ttl.toString()
 }
 
-/**
- * Shortens a UPnP device URN ("urn:schemas-upnp-org:device:MediaRenderer:1") to its
- * device-type segment ("MediaRenderer"). Returns the input unchanged if it isn't a URN.
- */
 private fun shortUpnpType(urn: String): String? {
     val parts = urn.split(":")
     val short = if (parts.size >= 4) parts[parts.size - 2] else urn
