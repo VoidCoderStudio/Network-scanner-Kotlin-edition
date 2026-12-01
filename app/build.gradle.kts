@@ -6,11 +6,9 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.easylauncher)
     alias(libs.plugins.detekt)
 }
 
-// Load signing config from keystore.properties (local) or environment variables (CI)
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties()
 if (keystorePropertiesFile.exists()) {
@@ -31,9 +29,7 @@ android {
     compileSdk = 36
 
     dependenciesInfo {
-        // Disables dependency metadata when building APKs.
         includeInApk = false
-        // Disables dependency metadata when building Android App Bundles.
         includeInBundle = false
     }
 
@@ -61,9 +57,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
-            // Marks the build in versionName, which is what the Settings identity row shows.
-            // Doing it here rather than in the UI keeps it out of release builds by construction.
-            versionNameSuffix = "-debug"
+            resValue("string", "app_name", "Network Scanner")
         }
 
         release {
@@ -73,8 +67,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Bundle native debug symbols into the AAB so Play can symbolicate
-            // native crashes/ANRs (fixes the "no debug symbols uploaded" warning).
             ndk {
                 debugSymbolLevel = "FULL"
             }
@@ -102,19 +94,13 @@ android {
     }
 
     lint {
-        // Suppressions and severities live in lint.xml so the IDE, the CLI and CI all
-        // read the same policy. Each entry there carries its reason.
         lintConfig = file("lint.xml")
     }
 }
 
 detekt {
     config.setFrom("$rootDir/config/detekt/detekt.yml")
-    // Findings that predate detekt, so the rules bind to new code without the change that
-    // introduced them rewriting the app. This file is meant to shrink and then be deleted —
-    // regenerating it wholesale during a refactor turns temporary debt into permanent debt.
     baseline = file("$rootDir/config/detekt/baseline.xml")
-    // Our config only states where we differ, so detekt's own defaults still apply.
     buildUponDefaultConfig = true
     allRules = false
 }
@@ -130,13 +116,11 @@ tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
 }
 
 dependencies {
-    // Core Android
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.google.material)
     implementation(libs.androidx.activity.compose)
 
-    // Compose BOM + M3 Expressive (alpha override for expressive APIs)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.foundation)
@@ -147,40 +131,24 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.extended)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
-    // Navigation Compose
     implementation(libs.androidx.navigation.compose)
 
-    // Lifecycle
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
 
-    // Coroutines
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
 
-    // Serialization (for type-safe navigation)
     implementation(libs.kotlinx.serialization.json)
 
-    // Preferences (still needed for SharedPreferences access)
     implementation(libs.androidx.preference.ktx)
 
-    // Shizuku (privileged ARP table access)
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
 
-    // Kotlin static analysis, including the Compose rule set
     detektPlugins(libs.detekt.compose.rules)
 
-    // Testing
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.espresso.core)
-}
-
-easylauncher {
-    buildTypes {
-        register("debug") {
-            filters(customRibbon(ribbonColor = "#FFB951", labelColor = "#2B1B00"))
-        }
-    }
 }
