@@ -34,11 +34,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.networkscanner.app"
+        applicationId = "com.voidcoderstudio.networkscanner.fenster"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "1.1.12"
+        versionCode = 1
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
